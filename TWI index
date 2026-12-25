@@ -1,0 +1,159 @@
+//-------------------------------------
+// 1. Study Area
+//-------------------------------------
+
+var roi = ee.Geometry.Rectangle([
+  51.32, 35.76,
+  52.52, 36.91
+]);
+
+Map.centerObject(roi, 12);
+
+//-------------------------------------
+// 2. Load MERIT Hydro
+//-------------------------------------
+
+var hydro = ee.Image('MERIT/Hydro/v1_0_1');
+
+print('MERIT Hydro', hydro);
+
+var dem = hydro.select('elv');
+
+var upa = hydro.select('upa');
+
+//-------------------------------------
+// 3. Projection
+//-------------------------------------
+
+var grid = dem.projection();
+
+print('Projection', grid);
+
+print('Resolution', grid.nominalScale());
+
+//-------------------------------------
+// 4. Pixel Area
+//-------------------------------------
+
+var pixelArea = ee.Image.pixelArea()
+  .reproject(grid)
+  .rename('Pixel_Area');
+
+//-------------------------------------
+// 5. Equivalent Pixel Width
+//-------------------------------------
+
+var width = pixelArea.sqrt()
+  .rename('Pixel_Width');
+
+//-------------------------------------
+// 6. Upstream Area km2 to m2
+//-------------------------------------
+
+var area = upa.multiply(1000000)
+  .rename('Upstream_Area');
+
+//-------------------------------------
+// 7. Specific Catchment Area
+//-------------------------------------
+
+var specificArea = area.divide(width)
+  .rename('SCA');
+
+//-------------------------------------
+// 8. Slope
+//-------------------------------------
+
+var degrees = ee.Terrain.slope(dem)
+  .rename('Slope');
+
+//-------------------------------------
+// 9. Degree to Radian
+//-------------------------------------
+
+var radians = degrees
+  .multiply(Math.PI / 180);
+
+//-------------------------------------
+// 10. Slope Gradient
+//-------------------------------------
+
+var gradient = radians.tan();
+
+//-------------------------------------
+// 11. Mask Invalid Pixels
+//-------------------------------------
+
+var valid = degrees.gt(0)
+  .and(degrees.lt(90))
+  .and(area.gt(0));
+
+//-------------------------------------
+// 12. Calculate TWI
+//-------------------------------------
+
+var twi = specificArea
+  .updateMask(valid)
+  .divide(gradient.updateMask(valid))
+  .log()
+  .rename('TWI')
+  .clip(roi)
+  .reproject(grid);
+
+//-------------------------------------
+// 13. Visualization
+//-------------------------------------
+
+Map.addLayer(dem.clip(roi), {
+  min: 1300,
+  max: 4000,
+  palette: ['green', 'yellow', 'brown', 'white']
+}, '01 - Elevation', false);
+
+
+Map.addLayer(degrees.clip(roi), {
+  min: 0,
+  max: 55,
+  palette: ['green', 'yellow', 'red']
+}, '02 - Slope', false);
+
+
+Map.addLayer(upa.add(1).log().clip(roi), {
+  min: 0,
+  max: 4,
+  palette: ['white', 'cyan', 'blue']
+}, '03 - Upstream Area (Log)', false);
+
+
+Map.addLayer(specificArea.add(1).log().clip(roi), {
+  min: 4,
+  max: 12,
+  palette: ['white', 'cyan', 'blue']
+}, '04 - Specific Area (Log)', false);
+
+
+Map.addLayer(twi, {
+  min: 4,
+  max: 15,
+  palette: [
+    '8c510a',
+    'dfc27d',
+    'f6f5e8',
+    '80cdc1',
+    '01665e',
+    '08306b'
+  ]
+}, '05 - TWI', true);
+
+//-------------------------------------
+// 14. Statistics
+//-------------------------------------
+
+var stats = twi.reduceRegion({
+  reducer: ee.Reducer.minMax(),
+  geometry: roi,
+  crs: grid,
+  maxPixels: 1e7
+});
+
+print('TWI Statistics', stats);
