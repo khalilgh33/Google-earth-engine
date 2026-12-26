@@ -1,0 +1,327 @@
+//=====================================================
+// Stream Power Index (SPI)
+// Google Earth Engine | Lesson 3 - Part 3
+// Author: Khalil Gholamnia
+// Dataset: MERIT Hydro
+//
+// Formula:
+// SPI = As * tan(Beta)
+//
+// As   = Specific Catchment Area (m)
+// Beta = Slope Angle (Radians)
+//
+// Reference:
+// https://doi.org/10.1029/2019WR024873
+//=====================================================
+
+
+//-----------------------------------------------------
+// 1. Define Study Area
+//-----------------------------------------------------
+
+var roi = ee.Geometry.Rectangle([
+  51.50, 35.50,
+  52.50, 36.50
+]);
+
+Map.centerObject(roi, 9);
+
+Map.addLayer(
+  roi,
+  {color: 'ffffff'},
+  '01 - Study Area',
+  false
+);
+
+
+//-----------------------------------------------------
+// 2. Load MERIT Hydro Dataset
+//-----------------------------------------------------
+
+var hydro = ee.Image('MERIT/Hydro/v1_0_1');
+
+print('MERIT Hydro Dataset', hydro);
+
+print('Band Names', hydro.bandNames());
+
+
+//-----------------------------------------------------
+// 3. Select Elevation and Upstream Area
+//-----------------------------------------------------
+
+var dem = hydro.select('elv');
+
+var upa = hydro.select('upa');
+
+
+//-----------------------------------------------------
+// 4. Extract Projection and Spatial Resolution
+//-----------------------------------------------------
+
+var grid = dem.projection();
+
+print('Projection', grid);
+
+print('Spatial Resolution (m)', grid.nominalScale());
+
+
+//-----------------------------------------------------
+// 5. Calculate Pixel Area (m2)
+//-----------------------------------------------------
+
+var pixelArea = ee.Image.pixelArea()
+  .reproject(grid)
+  .rename('Pixel_Area');
+
+
+//-----------------------------------------------------
+// 6. Calculate Equivalent Pixel Width (m)
+//-----------------------------------------------------
+
+var width = pixelArea.sqrt()
+  .rename('Pixel_Width');
+
+
+//-----------------------------------------------------
+// 7. Convert Upstream Area from km2 to m2
+//-----------------------------------------------------
+
+var area = upa.multiply(1000000)
+  .rename('Upstream_Area');
+
+
+//-----------------------------------------------------
+// 8. Calculate Specific Catchment Area (SCA)
+//-----------------------------------------------------
+
+// Approximate contour length using equivalent
+// pixel width.
+
+var specificArea = area.divide(width)
+  .rename('Specific_Area');
+
+
+//-----------------------------------------------------
+// 9. Calculate Slope in Degrees
+//-----------------------------------------------------
+
+var slope = ee.Terrain.slope(dem)
+  .rename('Slope');
+
+
+//-----------------------------------------------------
+// 10. Convert Degrees to Radians
+//-----------------------------------------------------
+
+var slopeRad = slope
+  .multiply(Math.PI / 180)
+  .rename('Slope_Radian');
+
+
+//-----------------------------------------------------
+// 11. Calculate Slope Gradient
+//-----------------------------------------------------
+
+var tanSlope = slopeRad.tan()
+  .rename('Slope_Gradient');
+
+
+//-----------------------------------------------------
+// 12. Filter Valid Pixels
+//-----------------------------------------------------
+
+// Zero slope is valid for SPI.
+
+var valid = area.gte(0)
+  .and(slope.gte(0))
+  .and(slope.lt(90));
+
+
+//-----------------------------------------------------
+// 13. Calculate Stream Power Index (SPI)
+//-----------------------------------------------------
+
+// SPI = Specific Catchment Area * tan(Slope)
+
+var spi = specificArea
+  .multiply(tanSlope)
+  .updateMask(valid)
+  .rename('SPI')
+  .clip(roi)
+  .reproject(grid);
+
+
+//-----------------------------------------------------
+// 14. Logarithmic Transformation
+//-----------------------------------------------------
+
+// Log SPI = ln(1 + SPI)
+
+var spiLog = spi.add(1)
+  .log()
+  .rename('SPI_Log');
+
+
+//-----------------------------------------------------
+// 15. Visualization Parameters
+//-----------------------------------------------------
+
+var demVis = {
+  min: 33,
+  max: 4541,
+  palette: [
+    '236443',
+    'b4ce80',
+    'ebd49b',
+    '996646',
+    'ffffff'
+  ]
+};
+
+var slopeVis = {
+  min: 0,
+  max: 60,
+  palette: [
+    '00ff00',
+    'ffff00',
+    'ff8000',
+    'ff0000'
+  ]
+};
+
+var areaVis = {
+  min: 1,
+  max: 15,
+  palette: [
+    'ffffff',
+    '00ffff',
+    '0000ff',
+    '000080'
+  ]
+};
+
+var spiVis = {
+  min: 0,
+  max: 500,
+  palette: [
+    'ffffcc',
+    'fed976',
+    'fd8d3c',
+    'e31a1c',
+    '800026'
+  ]
+};
+
+var spiLogVis = {
+  min: 0,
+  max: 8,
+  palette: [
+    'ffffcc',
+    'ffeda0',
+    'feb24c',
+    'fc4e2a',
+    'bd0026',
+    '800026'
+  ]
+};
+
+
+//-----------------------------------------------------
+// 16. Display Map Layers
+//-----------------------------------------------------
+
+Map.addLayer(
+  dem.clip(roi),
+  demVis,
+  '02 - Elevation',
+  false
+);
+
+Map.addLayer(
+  slope.clip(roi),
+  slopeVis,
+  '03 - Slope',
+  false
+);
+
+Map.addLayer(
+  specificArea.add(1).log().clip(roi),
+  areaVis,
+  '04 - Specific Area (Log)',
+  false
+);
+
+Map.addLayer(
+  spi,
+  spiVis,
+  '05 - SPI Raw',
+  false
+);
+
+Map.addLayer(
+  spiLog,
+  spiLogVis,
+  '06 - SPI Log',
+  true
+);
+
+
+//-----------------------------------------------------
+// 17. Print Results
+//-----------------------------------------------------
+
+print('Pixel Area', pixelArea);
+
+print('Pixel Width', width);
+
+print('Upstream Area', area);
+
+print('Specific Catchment Area', specificArea);
+
+print('Slope Gradient', tanSlope);
+
+print('Stream Power Index', spi);
+
+print('Logarithmic SPI', spiLog);
+
+
+//-----------------------------------------------------
+// 18. Prepare Output Image
+//-----------------------------------------------------
+
+// Band 1: SPI
+// Band 2: SPI_Log
+
+var output = spi
+  .addBands(spiLog)
+  .toFloat();
+
+print('Output Image', output);
+
+print('Output Bands', output.bandNames());
+
+
+//-----------------------------------------------------
+// 19. Export GeoTIFF to Google Drive
+//-----------------------------------------------------
+
+// Preserve the original MERIT Hydro grid.
+
+var nativeGrid = grid.getInfo();
+
+Export.image.toDrive({
+  image: output,
+  description: 'SPI_MERIT',
+  folder: 'GEE_Hydrology',
+  fileNamePrefix: 'SPI_MERIT',
+  region: roi,
+  crs: nativeGrid.crs,
+  crsTransform: nativeGrid.transform,
+  fileFormat: 'GeoTIFF',
+  maxPixels: 1e9
+});
+
+
+//=====================================================
+// End of Script
+//=====================================================
