@@ -1,0 +1,175 @@
+//=====================================================
+// Google Earth Engine - Lesson 4
+// Landsat 8 Imagery and NDVI Calculation
+// Author: Khalil Gholamnia
+// Dataset: Landsat 8 Collection 2 Tier 1 TOA
+//=====================================================
+
+
+//-----------------------------------------------------
+// 1. Define Study Area
+//-----------------------------------------------------
+
+var roi = ee.Geometry.Rectangle([
+  51.80, 35.50,
+  52.80, 36.50
+]);
+
+Map.addLayer(roi, {}, 'Study Area', false);
+
+Map.centerObject(roi, 10);
+
+
+//-----------------------------------------------------
+// 2. Define Date Ranges
+//-----------------------------------------------------
+
+var start25 = '2025-04-01';
+var end25 = '2025-08-01';
+
+var start26 = '2026-04-01';
+var end26 = '2026-10-01';
+
+
+//-----------------------------------------------------
+// 3. Load Landsat 8 Image Collection
+//-----------------------------------------------------
+
+var landsat8 = ee.ImageCollection('LANDSAT/LC08/C02/T1_TOA')
+    .filterBounds(roi)
+    .filter(ee.Filter.lt('CLOUD_COVER', 5));
+
+
+//-----------------------------------------------------
+// 4. Filter Landsat 8 Images by Date
+//-----------------------------------------------------
+
+var scenes25 = landsat8.filterDate(start25, end25);
+
+var scenes26 = landsat8.filterDate(start26, end26);
+
+print('Number of Images 2025', scenes25.size());
+
+print('Number of Images 2026', scenes26.size());
+
+
+//-----------------------------------------------------
+// 5. Mosaic and Clip Images
+//-----------------------------------------------------
+
+var landsat81 = scenes25.mosaic().clip(roi);
+
+var landsat82 = scenes26.mosaic().clip(roi);
+
+print('Landsat 8 - 2025', landsat81);
+
+print('Landsat 8 - 2026', landsat82);
+
+
+//-----------------------------------------------------
+// 6. Display Landsat 8 Images
+//-----------------------------------------------------
+
+var falseColor = {
+  bands: ['B3', 'B5', 'B7'],
+  min: 0.0575,
+  max: 0.291
+};
+
+Map.addLayer(
+  landsat81,
+  falseColor,
+  'Landsat 8 - 2025',
+  false
+);
+
+Map.addLayer(
+  landsat82,
+  falseColor,
+  'Landsat 8 - 2026',
+  false
+);
+
+
+//-----------------------------------------------------
+// 7. Calculate NDVI Using normalizedDifference
+//-----------------------------------------------------
+
+// NDVI = (NIR - RED) / (NIR + RED)
+// B5 = Near Infrared (NIR)
+// B4 = Red (RED)
+
+
+// NDVI 2025
+
+var ndvi25 = landsat81
+    .normalizedDifference(['B5', 'B4'])
+    .rename('NDVI_2025');
+
+
+// NDVI 2026
+
+var ndvi26 = landsat82
+    .normalizedDifference(['B5', 'B4'])
+    .rename('NDVI_2026');
+
+
+//-----------------------------------------------------
+// 8. Display NDVI Maps
+//-----------------------------------------------------
+
+var ndviVis = {
+  min: -0.12,
+  max: 0.66
+};
+
+Map.addLayer(
+  ndvi25,
+  ndviVis,
+  'NDVI_2025',
+  true
+);
+
+Map.addLayer(
+  ndvi26,
+  ndviVis,
+  'NDVI_2026',
+  true
+);
+
+
+//-----------------------------------------------------
+// 9. Export NDVI 2025 to Google Drive
+//-----------------------------------------------------
+
+Export.image.toDrive({
+  image: ndvi25,
+  description: 'NDVI_2025',
+  folder: 'NDVI',
+  fileNamePrefix: 'NDVI_2025',
+  region: roi,
+  scale: 30,
+  fileFormat: 'GeoTIFF',
+  maxPixels: 1e9
+});
+
+
+//-----------------------------------------------------
+// 10. Export NDVI 2026 to Google Drive
+//-----------------------------------------------------
+
+Export.image.toDrive({
+  image: ndvi26,
+  description: 'NDVI_2026',
+  folder: 'NDVI',
+  fileNamePrefix: 'NDVI_2026',
+  region: roi,
+  scale: 30,
+  fileFormat: 'GeoTIFF',
+  maxPixels: 1e9
+});
+
+
+//=====================================================
+// End of Script
+//=====================================================
