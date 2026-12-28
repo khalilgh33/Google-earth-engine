@@ -1,0 +1,89 @@
+// Define Study Area
+
+var roi = ee.Geometry.Rectangle([
+  51.80, 35.50,
+  52.80, 36.50
+]);
+
+Map.centerObject(roi, 10);
+
+Map.addLayer(roi, {}, 'Study Area', false);
+
+
+// Visualization Parameters
+
+var demVis = {
+  min: -26,
+  max: 5534,
+  palette: ['red', 'green', 'yellow', 'blue']
+};
+
+
+//================ SRTM ================
+
+var demSRTM = ee.Image('USGS/SRTMGL1_003')
+  .select('elevation');
+
+var clipSRTM = demSRTM.clip(roi);
+
+print('SRTM', clipSRTM);
+
+Map.addLayer(clipSRTM, demVis, 'SRTM', true);
+
+
+//================ NASADEM ================
+
+var demNASADEM = ee.Image('NASA/NASADEM_HGT/001')
+  .select('elevation');
+
+var clipNASADEM = demNASADEM.clip(roi);
+
+print('NASADEM', clipNASADEM);
+
+Map.addLayer(clipNASADEM, demVis, 'NASADEM', false);
+
+
+//================ Copernicus DEM ================
+
+var copernicusTiles = ee.ImageCollection(
+  'COPERNICUS/DEM/GLO30_2024_1'
+)
+  .filterBounds(roi)
+  .select('DEM');
+
+var demCopernicus = copernicusTiles.mosaic()
+  .setDefaultProjection(
+    copernicusTiles.first().projection()
+  );
+
+var clipCopernicus = demCopernicus.clip(roi);
+
+print('Copernicus DEM', clipCopernicus);
+
+Map.addLayer(
+  clipCopernicus, demVis, 'Copernicus DEM', false
+);
+
+
+//================ MERIT DEM ================
+
+var demMERIT = ee.Image('MERIT/DEM/v1_0_3')
+  .select('dem');
+
+var clipMERIT = demMERIT.clip(roi);
+
+print('MERIT DEM', clipMERIT);
+
+Map.addLayer(clipMERIT, demVis, 'MERIT DEM', false);
+
+
+//================ ETOPO1 ================
+
+var demETOPO1 = ee.Image('NOAA/NGDC/ETOPO1')
+  .select('bedrock');
+
+var clipETOPO1 = demETOPO1.clip(roi);
+
+print('ETOPO1', clipETOPO1);
+
+Map.addLayer(clipETOPO1, demVis, 'ETOPO1', false);
